@@ -1,0 +1,90 @@
+# Pop-up file browser window with user interface version 
+
+import csv
+import pandas as pd
+import os
+import tkinter as tk
+from tkinter import filedialog, messagebox
+
+def process_file():
+    # 1. Ask the user to select the file
+    input_path = filedialog.askopenfilename(
+        title="Select Ori CSV",
+        filetypes=[("CSV files", "*.csv")]
+    )
+    
+    if not input_path:
+        return # User cancelled
+
+    try:
+        # 2. Prepare Output Path
+        folder, full_filename = os.path.split(input_path)
+        filename_no_ext = os.path.splitext(full_filename)[0]
+        output_filename = f"edited_{filename_no_ext}.csv"
+        output_path = os.path.join(folder, output_filename)
+
+        # 3. Core logic
+        results = []
+        current_tx_info = {}
+        mode = "SEARCHING_TX"
+
+        tx_cols_indices = {
+            'Tanggal':1, 'Jumlah Cetak':2, 'Shift':3,'Kasir': 5, 'No. Faktur': 7, 
+            'No. Resep': 8, 'Nama Pasien': 9, 'Nama Dokter': 10, 'Sales': 11, 
+            'No. Faktur Pajak': 12, 'Jenis': 13, 'Nm Bank / No Kartu': 14, 
+            'Promo Member': 15, 'Jatuh Tempo': 16
+        }
+
+        item_cols_indices = {
+            'Golongan': 1, 'Kategori Obat': 2, 'Kode Obat': 3, 'Nama Obat': 4,
+            'No. Batch & ED': 5, 'Satuan': 6, 'Jumlah': 7, 'Harga': 8,
+            'Harga Jual': 9, 'Diskon (%)': 10, 'Tuslah': 11, 'Embalase': 12
+        }
+
+        with open(input_path, mode='r', encoding='utf-8') as f:
+            reader = list(csv.reader(f))
+            i = 0
+            while i < len(reader):
+                row = [cell.strip() for cell in reader[i]]
+                if not any(row):
+                    i += 1
+                    continue
+                if len(row) > 1 and row[0] == 'No' and row[1] == 'Tanggal':
+                    i += 1 
+                    tx_data = [cell.strip() for cell in reader[i]]
+                    current_tx_info = {k : tx_data[v] if v < len(tx_data) else '' for k, v in tx_cols_indices.items()}
+                    mode = "SEARCHING_ITEM_HEADER"
+                elif mode == "SEARCHING_ITEM_HEADER" and len(row) > 1 and row[0] == 'No' and row[1] == 'Golongan':
+                    mode = "READING_ITEMS"
+                elif mode == "READING_ITEMS":
+                    first_col = row[0]
+                    footers = ['Subtotal', 'Diskon Faktur', 'Nominal Promo', 'Pajak Faktur', 'Biaya', 'Total']
+                    if any(first_col.startswith(footer_item) for footer_item in footers):
+                        mode = "SEARCHING_TX"
+                    elif first_col.isdigit():
+                        item_info = {k: row[v] if v < len(row) else '' for k, v in item_cols_indices.items()}
+                        results.append({**current_tx_info, **item_info})
+                i += 1
+
+        # 4. Save and Success Message
+        pd.DataFrame(results).to_csv(output_path, index=False)
+        messagebox.showinfo("Success", f"File saved as:\n{output_filename}")
+
+    except Exception as e:
+        messagebox.showerror("Error", f"An error occurred:\n{str(e)}")
+
+# --- UI SETUP ---
+window = tk.Tk()
+window.title("Program Daniel - Merubah laporan vmedis untuk catatan pajak")
+window.geometry("480x240")
+
+main_label = tk.Label(window, text="""Ubah "Laporan Data Penjualan Obat - Detail" Menjadi CSV menggunakan Excel terlebih dahulu""", font=("Arial", 19), wraplength=420)
+main_label.pack(pady=(20,0))
+
+sub_label = tk.Label(window, text="Program ini hanya menerima format .csv", font=("Arial", 16), wraplength=420, fg="gray")
+sub_label.pack(pady=(20,5))
+
+btn = tk.Button(window, text="Upload & Process CSV", command=process_file, bg="white", fg="black", font=("Arial", 18))
+btn.pack(pady=40)
+
+window.mainloop()
